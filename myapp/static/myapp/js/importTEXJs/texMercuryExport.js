@@ -54,7 +54,42 @@
           }
           if (!values.length) { warn(label, 'Selection without usable options omitted.'); return []; }
           const yesNo = c.kind === 'radio' && values.length === 2 && values.some(o => o.label.toLowerCase() === 'yes') && values.some(o => o.label.toLowerCase() === 'no');
-          if (yesNo) { f.type = 'YesNo'; f.dataType = 'Boolean'; warn(label, 'Yes/No option values converted to Boolean semantics; confirm Mercury contract.'); }
+          if (yesNo) {
+            f.type = 'YesNo'; f.dataType = 'Boolean';
+            const sourceTerms = new Map();
+            for (const line of str(c.tooltip).split(/\r?\n/)) {
+              const m = line.match(/^([^=]+?)\s*=\s*(.+)$/);
+              if (!m) continue;
+              const code = str(m[1]);
+              if (!sourceTerms.has(code)) sourceTerms.set(code, new Set());
+              sourceTerms.get(code).add(str(m[2]));
+            }
+            // Keep source answer identifiers even when no terminology mapping exists.
+            f.description = [f.description, ...values.map(o => o.label + ' source identifier: ' + o.value)].filter(Boolean).join('\n');
+            const resolved = {};
+            for (const option of values) {
+              const property = option.label.toLowerCase() === 'yes' ? 'yesCode' : 'noCode';
+              const terms = sourceTerms.get(option.value);
+              if (!terms) {
+                if (sourceTerms.size || c.flags?.readcodeDerived) warn(label, option.label + ': no explicit source code association; left uncoded.');
+                continue;
+              }
+              const candidates = mappings.filter(m => m.readCode === option.value);
+              const ids = [...new Set(candidates.map(m => str(m.conceptId)))];
+              if (terms.size === 1 && ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT','UK'].includes(m.source))) {
+                resolved[property] = {system:'http://snomed.info/sct',code:ids[0],display:[...terms][0]};
+              } else {
+                warn(label, option.label + ' (' + option.value + '): no unambiguous supported SNOMED mapping; retained uncoded.');
+              }
+            }
+            if (resolved.yesCode && resolved.noCode && resolved.yesCode.code === resolved.noCode.code) {
+              warn(label, 'Yes and No map to the same SNOMED concept; both codes omitted pending clinical review.');
+            } else {
+              Object.assign(f, resolved);
+              for (const [property, code] of Object.entries(resolved)) info(label, property + ' mapped to ' + code.code + '; display is source term, not verified SNOMED term.');
+            }
+            info(label, 'Yes/No converted to Boolean; source identifiers retained and default omitted. Confirm Mercury supports unanswered state.');
+          }
           else {
             // Match only options explicitly associated with a source Read code.
             const readCodes = new Set(str(c.tooltip).split(/\r?\n/).map(line => line.match(/^([^=]+?)\s*=\s*(.+)$/)).filter(Boolean).map(m => str(m[1])));
@@ -91,6 +126,8 @@
           } else {
             warn(label, 'No unambiguous supported SNOMED mapping for Read ' + readCode + '.');
           }
+        } else if (f.type === 'YesNo') {
+          // Answer-specific diagnostics already emitted above.
         } else if (f.options && f.options.values.some(o => o.codedText)) {
           info(label, 'Source tooltip retained; auto-entered text and option coding semantics require review.');
         } else {

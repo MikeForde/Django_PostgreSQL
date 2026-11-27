@@ -158,14 +158,19 @@
   function toGenericFromReadCode(ctrl) {
     const geom = geomFrom(ctrl);
 
-    const labelText = (ctrl.querySelector('.rc-prompt')?.textContent || '').trim() || 'Read code';
+    let labelText = (ctrl.querySelector('.rc-prompt')?.textContent || '').trim() || 'Read code';
 
     const metaArray = readcodeInfo(ctrl);
     const unifiedTooltip = buildTooltipFromReadcodeMeta(metaArray);
 
     const yesInput = ctrl.querySelector('.rc-yes-label input.rc-yesno');
-    const noInput = ctrl.querySelector('.rc-no-label  input.rc-yesno');
+    const noInput = ctrl.querySelector('.rc-no-label input.rc-yesno');
     const hasYesNo = !!(yesInput || noInput);
+
+    // Remove trailing Yes text introduced by the rendered control
+    if (hasYesNo) {
+        labelText = labelText.replace(/\?\s+yes\s*$/i, '?');
+    }
 
     const textEl = ctrl.querySelector('input[type="text"][name$="_text"]');
     const valEl = ctrl.querySelector('input[type="text"][name$="_val"]');
