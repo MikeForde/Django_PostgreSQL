@@ -4,3 +4,4 @@ gunicorn
 django-environ
 python-dotenv
 dj-database-url
+jsonschema>=4.23,<5

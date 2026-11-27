@@ -50,4 +50,5 @@ urlpatterns = [
     path("read-snomed/admin/unlock/", views.read_snomed_admin_unlock, name="read_snomed_admin_unlock"),
     path("read-snomed/admin/lock/", views.read_snomed_admin_lock, name="read_snomed_admin_lock"),
     path("read-snomed/new/", views.ReadSnomedMapCreate.as_view(), name="read_snomed_new"),
+    path("api/mercury/validate/", views.validate_mercury_template,name="validate_mercury_template"),
 ]
