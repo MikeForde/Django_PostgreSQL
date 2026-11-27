@@ -12,7 +12,7 @@
         }
     },
     "forwardPorts": [8000],
-    "postCreateCommand": "pip install --upgrade pip && pip install django==5.0 psycopg2-binary dj-database-url python-dotenv",
+    "postCreateCommand": "pip install --upgrade pip && pip install django==5.0 psycopg2-binary dj-database-url python-dotenv && bash -o pipefail -c 'curl -fsSL https://opencode.ai/install | bash' && /root/.opencode/bin/opencode --version",
     "remoteUser": "root",
     "containerUser": "root",
     "workspaceFolder": "/workspace",
@@ -20,6 +20,7 @@
         "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached"
     ],
     "remoteEnv": {
-        "DOTENV_PATH": "/workspace/.env"
+        "DOTENV_PATH": "/workspace/.env",
+        "PATH": "${containerEnv:PATH}:/root/.opencode/bin"
     }
 }
