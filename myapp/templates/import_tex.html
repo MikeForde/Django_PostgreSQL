@@ -3689,6 +3689,16 @@ setTimeout(recompute, 500);
 <script src="{% static 'myapp/js/importTEXJs/openTextExportFromGeneric.js' %}"></script>
 <script src="{% static 'myapp/js/importTEXJs/readCodePanelTsvExport.js' %}"></script>
 {% comment %} <script src="{% static 'myapp/js/importTEXJs/openTextExportButton.js' %}"></script> {% endcomment %}
+<!-- Mercury server-side validation -->
+<script
+    src="{% static 'myapp/js/importTEXJs/texMercuryValidation.js' %}"
+    data-validation-url="{% url 'validate_mercury_template' %}">
+</script>
+
+<!-- Mercury JSON exporter -->
+<script
+    src="{% static 'myapp/js/importTEXJs/texMercuryExport.js' %}">
+</script>
 {% endif %}
 
 {% endblock %}

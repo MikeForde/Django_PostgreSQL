@@ -158,14 +158,19 @@
   function toGenericFromReadCode(ctrl) {
     const geom = geomFrom(ctrl);
 
-    const labelText = (ctrl.querySelector('.rc-prompt')?.textContent || '').trim() || 'Read code';
+    let labelText = (ctrl.querySelector('.rc-prompt')?.textContent || '').trim() || 'Read code';
 
     const metaArray = readcodeInfo(ctrl);
     const unifiedTooltip = buildTooltipFromReadcodeMeta(metaArray);
 
     const yesInput = ctrl.querySelector('.rc-yes-label input.rc-yesno');
-    const noInput = ctrl.querySelector('.rc-no-label  input.rc-yesno');
+    const noInput = ctrl.querySelector('.rc-no-label input.rc-yesno');
     const hasYesNo = !!(yesInput || noInput);
+
+    // Remove trailing Yes text introduced by the rendered control
+    if (hasYesNo) {
+        labelText = labelText.replace(/\?\s+yes\s*$/i, '?');
+    }
 
     const textEl = ctrl.querySelector('input[type="text"][name$="_text"]');
     const valEl = ctrl.querySelector('input[type="text"][name$="_val"]');
@@ -801,11 +806,22 @@
   }
 
   function getSelectedTexName() {
-    const label = document.getElementById('selected-tex-label')?.textContent?.trim();
-    if (label && label.toLowerCase() !== 'no tex file selected') return label;
+    const label = document
+      .getElementById('selected-tex-label')
+      ?.textContent?.trim();
+
+    if (label && label.toLowerCase() !== 'no tex file selected') {
+      return label;
+    }
+
     const libSel = document.querySelector('#lib-pane-list select');
-    if (libSel && libSel.value) return libSel.value;
+
+    if (libSel && libSel.value) {
+      return libSel.value;
+    }
+
     const h1 = document.querySelector('h1')?.textContent?.trim();
+
     return h1 || 'Imported_TEX';
   }
 
@@ -817,6 +833,20 @@
     return base;
   }
 
+  // Snapshot of the currently rendered Read-to-SNOMED mappings.
+  // Keep exact Read code case and punctuation; never infer a missing mapping.
+  function collectTerminologyMappings() {
+    const mappings = [];
+    document.querySelectorAll('.rc-row[data-read-code]').forEach(row => {
+      const readCode = (row.dataset.readCode || '').trim();
+      const conceptId = (row.dataset.snomedConcept || '').trim();
+      const source = (row.dataset.snomedSource || '').trim();
+      if (!readCode || !conceptId) return;
+      mappings.push({ readCode, conceptId, source });
+    });
+    return { readToSnomed: mappings };
+  }
+
   // PUBLIC: return neutral snapshot
   function getGenericSnapshot() {
     const texNameRaw = getSelectedTexName();
@@ -826,7 +856,8 @@
       texName: texNameRaw,
       title: baseTitle,
       scrapedAtISO: new Date().toISOString(),
-      controls: genericControls
+      controls: genericControls,
+      terminology: collectTerminologyMappings()
     };
   }
 

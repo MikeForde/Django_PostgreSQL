@@ -1,0 +1,491 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mercury-docs/schemas/template.schema.json",
+  "title": "Mercury template",
+  "description": "A clinical template family and its versions, in the docs site's template schema format. Each version mirrors the app's schema 1:1 (steps, field keys, field types, conditions, limits, access). Labels and descriptions are copy.",
+  "type": "object",
+  "required": ["family", "versions"],
+  "additionalProperties": false,
+  "properties": {
+    "family": { "$ref": "#/$defs/TemplateFamily" },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/TemplateVersion" },
+      "description": "Every version of the template. Released versions are frozen: a change is a new version with its own full list of steps."
+    },
+    "protobuf": {
+      "type": "string",
+      "description": "The template's proto contract (.proto source), shared by its versions. Fields are append-only."
+    }
+  },
+  "$defs": {
+    "TemplateFamily": {
+      "type": "object",
+      "description": "What every version of a template shares (the app's TemplateFamily).",
+      "required": ["id", "name", "description", "mistCategory"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]*$",
+          "description": "Stored as the record's templateName and sent as the DataType."
+        },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "mistCategory": { "type": "string" },
+        "encounterType": { "enum": ["Emergency", "Consultation"] },
+        "messageType": {
+          "type": "string",
+          "pattern": "^Template[A-Za-z0-9]+$",
+          "description": "The proto message type its versions send, e.g. TemplateMarchAlgorithm. Every template message has id = 1 and metadata = 2."
+        }
+      }
+    },
+    "TemplateVersion": {
+      "type": "object",
+      "description": "One version of a template (the app's TemplateDefinition). A record keeps the version it was created with and always opens and saves in it.",
+      "required": ["version", "status", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "type": "integer", "minimum": 1, "description": "Sent as template_version (metadata field 16); absent means 1." },
+        "status": {
+          "enum": ["Draft", "Active", "Retired"],
+          "description": "New records use the Active version. Drafts are offered only behind a feature flag. Retired versions stay readable and editable."
+        },
+        "messageType": {
+          "type": "string",
+          "pattern": "^Template[A-Za-z0-9]+$",
+          "description": "A message type for this version only, when it can't share the family's."
+        },
+        "summary": { "$ref": "#/$defs/TemplateSummary" },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TemplateStep" } },
+        "reactions": { "type": "array", "items": { "$ref": "#/$defs/TemplateReaction" } },
+        "codeHistory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TemplateCodeRevision" },
+          "description": "Corrections to this version's clinical codes. Codes can be corrected in a released version without a new version; each correction adds an entry."
+        }
+      }
+    },
+    "TemplateStep": {
+      "type": "object",
+      "description": "A card in the wizard and an entry in its stepper rail, in display order.",
+      "required": ["key", "title", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "description": "Unique within the version." },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "label": { "type": "string", "description": "What the stepper rail shows, when not the title." },
+        "showIndicator": { "type": "boolean", "default": true, "description": "False leaves the step out of the stepper rail." },
+        "collapsible": { "type": "boolean", "default": true },
+        "visibleWhen": { "$ref": "#/$defs/TemplateCondition", "description": "Hidden while false." },
+        "appearsWhen": {
+          "$ref": "#/$defs/TemplateCondition",
+          "description": "Branching: the step is pending while the condition is unknown, and hidden while false."
+        },
+        "access": { "$ref": "#/$defs/TemplateAccess" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/TemplateField" } }
+      }
+    },
+    "TemplateAccess": {
+      "enum": ["Basic", "Advanced"],
+      "default": "Basic",
+      "description": "The access level needed to edit. Users without it see the field or step locked: its value is kept and never blocks saving. Note: Basic & Advanced are temporary until RBAC is fully implemented."
+    },
+    "TemplateFieldType": {
+      "description": "The shared field library, named as the app's field types without 'Field'.",
+      "oneOf": [
+        {
+          "enum": [
+            "YesNo", "Switch", "SingleSelect", "MultiSelect", "SingleSegment", "MultiSegment",
+            "Integer", "Decimal", "Date", "DateTime", "Text", "CodedText", "MultiCodedText",
+            "Attachment", "Attachments", "VitalSign", "VitalSigns"
+          ]
+        },
+        {
+          "enum": ["GroupedMultiSelect", "CalculatedResult", "Notice"],
+          "description": "GroupedMultiSelect is checkbox groups by category with select all/none and custom other entries. CalculatedResult is a read-only calculated value with an info sheet. Notice is static text."
+        }
+      ]
+    },
+    "TemplateField": {
+      "type": "object",
+      "description": "One question. Follow-ups shown in place under it go in nested, each with its own visibleWhen.",
+      "required": ["key", "label", "type", "dataType"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "The record property. Unique within the version." },
+        "protoField": { "type": "string", "description": "The contract's field name, when it isn't the key in snake_case." },
+        "label": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "$ref": "#/$defs/TemplateFieldType" },
+        "dataType": { "$ref": "#/$defs/DataTypeRef", "description": "The stored and transmitted type." },
+        "isList": { "type": "boolean" },
+        "options": { "$ref": "#/$defs/EnumSet", "description": "Select and segment options, in display order." },
+        "optionGroups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TemplateOptionGroup" },
+          "description": "A GroupedMultiSelect's groups."
+        },
+        "other": { "$ref": "#/$defs/TemplateOtherOption" },
+        "searchable": { "type": "boolean", "description": "A select with search, for long option lists." },
+        "presentation": { "enum": ["Checkbox"], "description": "A MultiSelect shown as checkboxes instead of chips." },
+        "suggestions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Suggestion chips for Text, CodedText and Date fields (dates as relative values, e.g. 'Today')."
+        },
+        "suffix": { "type": "string", "description": "A unit or label shown after the value." },
+        "multiLine": { "type": "boolean" },
+        "vitalSign": {
+          "type": "string",
+          "description": "The vital sign type a VitalSign (one reading) or VitalSigns (any number) field records, e.g. HeartRate."
+        },
+        "calculation": {
+          "type": "string",
+          "description": "The calculation page a CalculatedResult shows the result of. Blocked as interpretation needs clinical-safety and medical-device review."
+        },
+        "limits": { "$ref": "#/$defs/TemplateFieldLimits" },
+        "required": { "type": "boolean", "default": false },
+        "requiredWhen": { "$ref": "#/$defs/TemplateCondition" },
+        "visibleWhen": { "$ref": "#/$defs/TemplateCondition", "description": "For nested fields: shown in place under the parent while true." },
+        "appearsWhen": { "$ref": "#/$defs/TemplateCondition", "description": "Branching: pending while unknown, hidden while false." },
+        "access": { "$ref": "#/$defs/TemplateAccess" },
+        "default": { "type": "string", "description": "Set on load for a new record." },
+        "rule": { "$ref": "#/$defs/TemplateRule" },
+        "summary": {
+          "description": "False leaves the field out of the summary. An object overrides how it's shown.",
+          "oneOf": [{ "const": false }, { "$ref": "#/$defs/TemplateFieldSummary" }]
+        },
+        "tokenised": { "type": "boolean" },
+        "generates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GeneratedRecord" },
+          "description": "Triggered records, or the linked records a field holds."
+        },
+        "triggeredIdKey": {
+          "type": "string",
+          "description": "The record property holding a triggered record's id (a list of KeyedId when multiple)."
+        },
+        "code": { "$ref": "#/$defs/ClinicalCode", "description": "The question code, for audit. It never means a finding is present." },
+        "yesCode": { "$ref": "#/$defs/ClinicalCode", "description": "YesNo only." },
+        "noCode": { "$ref": "#/$defs/ClinicalCode", "description": "YesNo only." },
+        "onCode": { "$ref": "#/$defs/ClinicalCode", "description": "Switch only." },
+        "offCode": { "$ref": "#/$defs/ClinicalCode", "description": "Switch only." },
+        "nested": { "type": "array", "items": { "$ref": "#/$defs/TemplateField" } }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["VitalSign", "VitalSigns"] } } }, "then": { "required": ["vitalSign"] } },
+        {
+          "if": { "properties": { "type": { "enum": ["SingleSelect", "MultiSelect", "SingleSegment", "MultiSegment"] } } },
+          "then": { "required": ["options"] }
+        },
+        { "if": { "properties": { "type": { "const": "GroupedMultiSelect" } } }, "then": { "required": ["optionGroups"] } },
+        { "if": { "properties": { "type": { "const": "CalculatedResult" } } }, "then": { "required": ["calculation"] } },
+        {
+          "if": { "anyOf": [{ "required": ["yesCode"] }, { "required": ["noCode"] }] },
+          "then": { "properties": { "type": { "const": "YesNo" } } }
+        },
+        {
+          "if": { "anyOf": [{ "required": ["onCode"] }, { "required": ["offCode"] }] },
+          "then": { "properties": { "type": { "const": "Switch" } } }
+        }
+      ]
+    },
+    "TemplateOtherOption": {
+      "type": "object",
+      "description": "A single segment's custom 'Other' value. Custom values are uncoded.",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": { "label": { "type": "string" }, "description": { "type": "string" } }
+    },
+    "TemplateOptionGroup": {
+      "type": "object",
+      "description": "One category of a GroupedMultiSelect.",
+      "required": ["label", "options"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string" },
+        "options": { "$ref": "#/$defs/EnumSet" },
+        "allowCustom": { "type": "boolean", "description": "Allows custom 'other' entries in this group." }
+      }
+    },
+    "TemplateFieldLimits": {
+      "type": "object",
+      "description": "A field's own limits, checked as it's answered and again at save.",
+      "additionalProperties": false,
+      "properties": {
+        "range": {
+          "type": "object",
+          "required": ["min", "max"],
+          "additionalProperties": false,
+          "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+        },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "maxDecimalPlaces": { "type": "integer", "minimum": 0, "description": "Extra places are rounded half up and the rounded value is stored." },
+        "boundary": { "enum": ["Past", "Future"], "description": "Date and DateTime fields." },
+        "minimumYear": { "type": "integer" },
+        "maximumMonthsInPast": { "type": "integer", "minimum": 0 },
+        "fromDate": { "type": "string", "description": "A field key, or an ISO 8601 date." },
+        "toDate": { "type": "string", "description": "A field key, or an ISO 8601 date." },
+        "toDateTime": { "type": "string", "description": "A field key, or an ISO 8601 date-time." }
+      }
+    },
+    "TemplateRule": {
+      "type": "object",
+      "description": "A cross-field check on an answered field.",
+      "required": ["description", "message"],
+      "additionalProperties": false,
+      "properties": { "description": { "type": "string" }, "message": { "type": "string" } }
+    },
+    "ConditionValue": { "type": ["string", "number", "boolean"] },
+    "TemplateCondition": {
+      "description": "Reads other fields by key. A field that isn't answered yet makes a condition unknown, which is what makes an appearsWhen field or step pending.",
+      "oneOf": [
+        { "$ref": "#/$defs/FieldCondition" },
+        {
+          "type": "object",
+          "required": ["allOf"],
+          "additionalProperties": false,
+          "properties": { "allOf": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TemplateCondition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["anyOf"],
+          "additionalProperties": false,
+          "properties": { "anyOf": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/TemplateCondition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["not"],
+          "additionalProperties": false,
+          "properties": { "not": { "$ref": "#/$defs/TemplateCondition" } }
+        },
+        {
+          "type": "object",
+          "description": "A condition only code can express: its description for people, and the fields it reads.",
+          "required": ["custom", "fields"],
+          "additionalProperties": false,
+          "properties": {
+            "custom": { "type": "string" },
+            "fields": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "FieldCondition": {
+      "type": "object",
+      "description": "A check on one field: exactly one operator.",
+      "required": ["field"],
+      "additionalProperties": false,
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "field": { "type": "string" },
+        "answered": { "const": true },
+        "equals": { "$ref": "#/$defs/ConditionValue" },
+        "oneOf": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ConditionValue" } },
+        "includes": { "$ref": "#/$defs/ConditionValue" },
+        "greaterThan": { "type": ["number", "string"] },
+        "lessThan": { "type": ["number", "string"] },
+        "atLeast": { "type": ["number", "string"] },
+        "atMost": { "type": ["number", "string"] }
+      }
+    },
+    "TemplateReaction": {
+      "type": "object",
+      "description": "An onChange reaction: WHEN field changes as event describes, AND each of and holds, THEN each of sets is filled in.",
+      "required": ["field", "event", "sets"],
+      "additionalProperties": false,
+      "properties": {
+        "field": { "type": "string" },
+        "event": { "type": "string", "description": "e.g. 'Set to Yes'." },
+        "and": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field", "condition"],
+            "additionalProperties": false,
+            "properties": { "field": { "type": "string" }, "condition": { "type": "string", "description": "e.g. 'Is empty'." } }
+          }
+        },
+        "sets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field", "reaction"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string" },
+              "reaction": { "type": "string", "description": "e.g. 'Set to the current time + 1 hour'." }
+            }
+          }
+        }
+      }
+    },
+    "TemplateSummary": {
+      "type": "object",
+      "description": "How a record shows in lists and on the viewer. Lines use {fieldKey} placeholders for answers.",
+      "required": ["primary"],
+      "additionalProperties": false,
+      "properties": {
+        "primary": { "$ref": "#/$defs/TemplateSummaryLine" },
+        "secondary": { "type": "array", "items": { "$ref": "#/$defs/TemplateSummaryLine" } }
+      }
+    },
+    "TemplateSummaryLine": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": { "text": { "type": "string" }, "when": { "$ref": "#/$defs/TemplateCondition" } }
+    },
+    "TemplateFieldSummary": {
+      "type": "object",
+      "description": "How the field shows in the summary built from the schema.",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "description": "Shown instead of the field's label." },
+        "presentation": { "type": "string", "description": "A named formatter, e.g. 'DateOnly'." }
+      }
+    },
+    "TemplateCodeRevision": {
+      "type": "object",
+      "description": "One correction to a released version's codes. It raises the version's code map revision.",
+      "required": ["revision", "date", "changes"],
+      "additionalProperties": false,
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "date": { "type": "string", "format": "date" },
+        "changes": { "type": "string" }
+      }
+    },
+    "ClinicalCode": {
+      "type": "object",
+      "description": "A complete code from any code system. SNOMED CT ids are 6 to 18 digits with a valid Verhoeff check digit.",
+      "required": ["system", "code", "display"],
+      "additionalProperties": false,
+      "properties": {
+        "system": { "type": "string", "minLength": 1, "description": "e.g. http://snomed.info/sct" },
+        "code": { "type": "string", "minLength": 1 },
+        "display": { "type": "string", "minLength": 1 }
+      }
+    },
+    "CodedText": {
+      "type": "object",
+      "description": "An option's code. A coded option needs system, code and display.",
+      "required": ["display"],
+      "additionalProperties": false,
+      "properties": { "system": { "type": "string" }, "code": { "type": "string" }, "display": { "type": "string" } }
+    },
+    "DataTypeRef": {
+      "description": "A core type name, a data type, or a known set of values.",
+      "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/DataType" }, { "$ref": "#/$defs/EnumSet" }]
+    },
+    "DataType": {
+      "type": "object",
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string" },
+        "href": { "type": "string" },
+        "description": { "type": "string" },
+        "example": { "type": "string" },
+        "childAttributes": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "EnumSet": {
+      "type": "object",
+      "description": "A known set of values. The label is the known-sets page title and slug.",
+      "required": ["isOpen", "label", "values"],
+      "properties": {
+        "isOpen": { "type": "boolean", "description": "Whether values outside the set are allowed." },
+        "label": { "type": "string" },
+        "group": { "type": "string" },
+        "description": { "type": "string" },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value"],
+            "properties": {
+              "value": { "type": "string" },
+              "label": { "type": "string" },
+              "description": { "type": "string" },
+              "codedText": { "$ref": "#/$defs/CodedText" }
+            }
+          }
+        }
+      }
+    },
+    "GeneratedRecord": {
+      "type": "object",
+      "description": "A record a field creates: triggered (the app creates it from answers) or direct (the user enters it, e.g. a vital sign or attachment).",
+      "required": ["recordType"],
+      "additionalProperties": false,
+      "properties": {
+        "recordType": { "type": "string" },
+        "href": { "type": "string" },
+        "kind": { "enum": ["triggered", "direct"] },
+        "multiplicity": { "enum": ["single", "multiple"], "default": "single", "description": "Multiple makes the triggered id a list of KeyedId." },
+        "trigger": { "type": "string" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/GeneratedRecordField" } },
+        "jsonExample": { "type": "string" },
+        "contributingFieldNames": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "GeneratedRecordField": {
+      "type": "object",
+      "required": ["name", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "dataType": { "$ref": "#/$defs/DataTypeRef" },
+        "isList": { "type": "boolean" },
+        "description": { "type": "string" },
+        "source": {
+          "oneOf": [
+            { "type": "object", "required": ["kind"], "additionalProperties": false, "properties": { "kind": { "const": "user-provided" } } },
+            {
+              "type": "object",
+              "required": ["kind", "value"],
+              "additionalProperties": false,
+              "properties": { "kind": { "const": "fixed" }, "value": { "type": "string" } }
+            },
+            {
+              "type": "object",
+              "required": ["kind", "variants"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "const": "derived" },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["values"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "values": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["property", "value"],
+                          "additionalProperties": false,
+                          "properties": { "property": { "type": "string" }, "value": { "type": "array", "items": { "type": "string" } } }
+                        }
+                      },
+                      "condition": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

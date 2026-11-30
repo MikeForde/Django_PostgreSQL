@@ -21,6 +21,7 @@ import json
 from django.http import HttpResponseBadRequest
 from pathlib import Path
 from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_POST
 
 # For docx library (not fully implemented yet)
 from .forms import DocxLibraryForm
@@ -39,6 +40,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.utils.crypto import constant_time_compare
+
+# json validation
+from jsonschema import Draft202012Validator
 
 
 DOCX_W_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
@@ -984,3 +988,62 @@ class ReadSnomedMapCreate(ReadSnomedAdminRequiredMixin, FormView):
         ctx["is_create"] = True
         ctx["cancel_url"] = reverse_lazy("read_snomed_int_list")  # sensible default
         return ctx
+
+@require_POST
+def validate_mercury_template(request):
+    """
+    Validate a Mercury template against the supplied
+    JSON Schema Draft 2020-12.
+    """
+
+    schema_path = (
+        Path(settings.BASE_DIR)
+        / "myapp"
+        / "static"
+        / "myapp"
+        / "js"
+        / "schemas"
+        / "mercury-template.schema.json"
+    )
+
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({
+            "valid": False,
+            "errors": [{
+                "path": "/",
+                "message": "Invalid JSON payload"
+            }]
+        }, status=400)
+
+    try:
+        with schema_path.open(encoding="utf-8") as f:
+            schema = json.load(f)
+
+        validator = Draft202012Validator(schema)
+
+        errors = [
+            {
+                "path": "/" + "/".join(
+                    str(p) for p in error.absolute_path
+                ),
+                "message": error.message,
+                "validator": error.validator
+            }
+            for error in validator.iter_errors(payload)
+        ]
+
+        return JsonResponse({
+            "valid": not errors,
+            "errors": errors
+        })
+
+    except Exception:
+        return JsonResponse({
+            "valid": False,
+            "errors": [{
+                "path": "/",
+                "message": "Server-side schema validation failed"
+            }]
+        }, status=500)

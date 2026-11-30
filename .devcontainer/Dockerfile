@@ -9,6 +9,9 @@ RUN apt-get update \
         libpq-dev \
         gcc \
         libbrotli1 \
+        curl \
+        ca-certificates \
+        unzip \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
