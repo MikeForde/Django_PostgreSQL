@@ -33,7 +33,7 @@
       if (c.kind === 'compound') {
         warn(label, 'Compound expanded into separate fields; relationships and clinical code placement require review.');
         if (!Array.isArray(d.parts) || !d.parts.length) { warn(label, 'Empty compound omitted.'); return []; }
-        return d.parts.flatMap(p => convert({kind: p.subKind === 'yesno' ? 'radio' : p.subKind, label: p.label || label, tooltip: c.tooltip || (d.entries || []).map(e => [e.code,e.label,e.autoText].filter(Boolean).join(' — ')).join('\n'), data: p, flags: {required: p.required}, fromCompound: true}));
+        return d.parts.flatMap(p => convert({ kind: p.subKind === 'yesno' ? 'radio' : p.subKind, label: p.label || label, tooltip: c.tooltip || (d.entries || []).map(e => [e.code, e.label, e.autoText].filter(Boolean).join(' — ')).join('\n'), data: p, flags: { required: p.required }, fromCompound: true }));
       }
       const f = { key: unique(label), label, type: 'Text', dataType: 'String' };
       if (str(c.tooltip)) f.description = str(c.tooltip);
@@ -50,7 +50,7 @@
           for (const o of Array.isArray(d.options) ? d.options : []) {
             const value = String(o.value ?? '');
             if (!value.trim() || seen.has(value)) { warn(label, 'Empty or duplicate option omitted.'); continue; }
-            seen.add(value); values.push({value, label: str(o.label) || value});
+            seen.add(value); values.push({ value, label: str(o.label) || value });
           }
           if (!values.length) { warn(label, 'Selection without usable options omitted.'); return []; }
           const yesNo = c.kind === 'radio' && values.length === 2 && values.some(o => o.label.toLowerCase() === 'yes') && values.some(o => o.label.toLowerCase() === 'no');
@@ -76,8 +76,8 @@
               }
               const candidates = mappings.filter(m => m.readCode === option.value);
               const ids = [...new Set(candidates.map(m => str(m.conceptId)))];
-              if (terms.size === 1 && ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT','UK'].includes(m.source))) {
-                resolved[property] = {system:'http://snomed.info/sct',code:ids[0],display:[...terms][0]};
+              if (terms.size === 1 && ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT', 'UK'].includes(m.source))) {
+                resolved[property] = { system: 'http://snomed.info/sct', code: ids[0], display: [...terms][0] };
               } else {
                 warn(label, option.label + ' (' + option.value + '): no unambiguous supported SNOMED mapping; retained uncoded.');
               }
@@ -97,15 +97,16 @@
               if (!readCodes.has(option.value)) continue;
               const candidates = mappings.filter(m => m.readCode === option.value);
               const ids = [...new Set(candidates.map(m => str(m.conceptId)))];
-              if (ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT','UK'].includes(m.source))) {
-                option.codedText = {system:'http://snomed.info/sct',code:ids[0],display:option.label};
+              if (ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT', 'UK'].includes(m.source))) {
+                option.codedText = { system: 'http://snomed.info/sct', code: ids[0], display: option.label };
                 info(label, 'Mapped option Read ' + option.value + ' to SNOMED CT ' + ids[0] + '; display is source label, not verified SNOMED term.');
               } else {
                 warn(label, 'Option ' + option.value + ' (' + option.label + '): no unambiguous supported SNOMED mapping; retained uncoded.');
               }
             }
             if (readCodes.size && !values.some(o => readCodes.has(o.value))) warn(label, 'No option values match the source Read codes.');
-            f.type = c.kind === 'radio' ? 'SingleSegment' : c.kind === 'select-multi' ? 'MultiSelect' : 'SingleSelect'; f.options = {isOpen:false,label:f.key,values}; f.dataType = f.options; if (c.kind === 'select-multi') f.isList = true; }
+            f.type = c.kind === 'radio' ? 'SingleSegment' : c.kind === 'select-multi' ? 'MultiSelect' : 'SingleSelect'; f.options = { isOpen: false, label: f.key, values }; f.dataType = f.options; if (c.kind === 'select-multi') f.isList = true;
+          }
           break;
         }
         case 'label': case 'link': f.type = 'Notice'; f.summary = false; delete f.required; if (c.kind === 'link') { f.description = [f.description, str(d.href)].filter(Boolean).join('\n'); warn(label, 'Link converted to static text.'); } break;
@@ -120,7 +121,7 @@
           const readCode = str(match[1]);
           const candidates = mappings.filter(m => m.readCode === readCode);
           const ids = [...new Set(candidates.map(m => str(m.conceptId)))];
-          if (ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT','UK'].includes(m.source))) {
+          if (ids.length === 1 && /^[0-9]{6,18}$/.test(ids[0]) && candidates.every(m => ['INT', 'UK'].includes(m.source))) {
             f.code = { system: 'http://snomed.info/sct', code: ids[0], display: label };
             info(label, 'Mapped Read ' + readCode + ' to SNOMED CT ' + ids[0] + '; display is source Read label, not verified SNOMED term.');
           } else {
@@ -138,36 +139,142 @@
     }
     const fields = snapshot.controls.flatMap(convert);
     if (!fields.length) throw new Error('No supported fields were generated.');
-    return { template: {family, versions:[{version:1,status:'Draft',steps:[{key:'main',title:name,fields}]}]}, warnings, information };
+    return { template: { family, versions: [{ version: 1, status: 'Draft', steps: [{ key: 'main', title: name, fields }] }] }, warnings, information };
   }
   root.convertGenericToMercury = convertGenericToMercury;
   if (typeof module !== 'undefined' && module.exports) module.exports = convertGenericToMercury;
   if (typeof document === 'undefined') return;
-  function downloadJSON(filename, obj) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'})); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); },100);
+  function createValidationReport(snapshot, result, validation, filename) {
+    const warnings = result.warnings || [];
+    const information = result.information || [];
+    const errors = Array.isArray(validation.errors) ? validation.errors : [];
+    const lines = [
+      'MERCURY TEMPLATE VALIDATION REPORT',
+      '==================================',
+      'Generated: ' + new Date().toISOString(),
+      'Source: ' + str(snapshot.texName || snapshot.title || 'Imported TEX'),
+      'JSON filename: ' + filename,
+      'Schema: Mercury template / JSON Schema Draft 2020-12',
+      'Schema validation: ' + (validation.valid === true ? 'PASSED' : validation.unavailable ? 'NOT COMPLETED' : 'FAILED'),
+      'JSON export: ' + (validation.valid === true ? 'Permitted' : 'Blocked'),
+      'Schema/validator errors: ' + errors.length,
+      'Conversion warnings: ' + warnings.length,
+      'Informational messages: ' + information.length,
+      '',
+      'Schema validity does not establish clinical correctness or Mercury runtime compatibility.'
+    ];
+    function section(title, items, formatter) {
+      lines.push('', title, '-'.repeat(title.length));
+      if (!items.length) lines.push('None.');
+      else items.forEach((item, index) => lines.push((index + 1) + '. ' + formatter(item)));
+    }
+    section('SCHEMA / VALIDATOR ERRORS', errors, e =>
+      typeof e === 'string' ? e : (e.path || e.instancePath || '/') + ': ' + (e.message || JSON.stringify(e)) + (e.validator ? ' [' + e.validator + ']' : ''));
+    section('CONVERSION WARNINGS', warnings, e => e.label + ': ' + e.message);
+    section('INFORMATION', information, e => e.label + ': ' + e.message);
+    return lines.join('\n') + '\n';
   }
   function init() {
     const mount = document.getElementById('export-buttons-mount');
     if (!mount || document.getElementById('export-mercury-json')) return;
-    const btn = document.createElement('button'); btn.id='export-mercury-json'; btn.type='button'; btn.textContent='→ Mercury JSON'; btn.title='Export draft Mercury template';
-    Object.assign(btn.style,{marginLeft:'5px',padding:'6px 10px',fontSize:'12px',border:'1px solid #888',borderRadius:'4px',background:'#f5f5f5',cursor:'pointer'});
-    btn.addEventListener('mouseenter',()=>btn.style.background='#eaeaea'); btn.addEventListener('mouseleave',()=>btn.style.background='#f5f5f5');
-    btn.addEventListener('click',async()=>{
-      btn.disabled=true;
+    const btn = document.createElement('button'); btn.id = 'export-mercury-json'; btn.type = 'button'; btn.textContent = '→ Mercury JSON'; btn.title = 'Export draft Mercury template';
+    Object.assign(btn.style, { marginLeft: '5px', padding: '6px 10px', fontSize: '12px', border: '1px solid #888', borderRadius: '4px', background: '#f5f5f5', cursor: 'pointer' });
+    btn.addEventListener('mouseenter', () => btn.style.background = '#eaeaea'); btn.addEventListener('mouseleave', () => btn.style.background = '#f5f5f5');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox'; checkbox.id = 'mercury-validate-schema'; checkbox.checked = false; checkbox.defaultChecked = false;
+    const label = document.createElement('label'); label.htmlFor = checkbox.id;
+    Object.assign(label.style, { display: 'inline-flex', alignItems: 'center', gap: '4px', marginLeft: '8px', fontSize: '12px', cursor: 'pointer' });
+    label.append(checkbox, document.createTextNode('Validate Mercury conversion against schema'));
+    const status = document.createElement('span'); status.setAttribute('role', 'status');
+    Object.assign(status.style, { fontSize: '12px', marginLeft: '8px' });
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+
+      document.body.appendChild(a);
+      a.click();
+
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        a.remove();
+      }, 100);
+    }
+    btn.addEventListener('click', async () => {
+      btn.disabled = true; checkbox.disabled = true;
+      const shouldValidate = checkbox.checked;
+      status.textContent = shouldValidate ? 'Converting and validating…' : 'Converting…';
       try {
-        const snapshot=root.getGenericSnapshot(); const result=convertGenericToMercury(snapshot);
-        console.table(result.warnings);
-        console.table(result.information);
-        if (!root.validateMercuryTemplate) throw new Error('Mercury validator is not loaded.');
-        const validation=await root.validateMercuryTemplate(result.template);
-        if (!validation.valid) { console.error(validation.errors); throw new Error('Mercury validation failed. See browser console.'); }
-        console.info('Mercury schema validation passed.',result.template);
-        if (!root.confirm('Draft generated with '+result.warnings.length+' conversion warnings. See browser console. Download draft JSON?')) return;
-        const filename=str(snapshot.title || 'Imported_TEX').replace(/[^A-Za-z0-9_-]+/g,'_');
-        downloadJSON(filename+'_mercury_GENERIC.json',result.template);
-      } catch(e) { console.error(e); root.alert(e.message); } finally { btn.disabled=false; }
+        const snapshot = root.getGenericSnapshot(); const result = convertGenericToMercury(snapshot);
+        console.table(result.warnings); console.table(result.information);
+        const filename = str(snapshot.title || 'Imported_TEX').replace(/[^A-Za-z0-9_-]+/g, '_');
+        const jsonFilename = filename + '_mercury_GENERIC.json';
+        let validation;
+        if (shouldValidate) {
+          try {
+            if (typeof root.validateMercuryTemplate !== 'function') throw new Error('Mercury validator is not loaded.');
+            validation = await root.validateMercuryTemplate(result.template);
+            if (!validation || typeof validation.valid !== 'boolean') throw new Error('Unexpected validator response.');
+            if (!validation.valid && (!Array.isArray(validation.errors) || !validation.errors.length)) validation = { ...validation, errors: [{ path: '/', message: 'Validator returned failure without details.' }] };
+            // Existing Django client reports HTTP/network failures as valid:false.
+            if (!validation.valid && validation.errors.some(e => /Validation HTTP error|Failed to fetch|NetworkError|Load failed|Server-side schema validation failed/i.test(e.message || ''))) validation = { ...validation, unavailable: true };
+          } catch (e) {
+            validation = { valid: false, unavailable: true, errors: [{ path: '/', message: e.message || String(e) }] };
+          }
+          const report = createValidationReport(
+            snapshot, result, validation, jsonFilename
+          );
+
+          const reportFilename = filename + '_mercury_VALIDATION.txt';
+
+          if (!validation.valid) {
+            status.textContent = (
+              validation.unavailable
+                ? 'Validation could not be completed'
+                : 'Schema validation failed'
+            ) + ' — JSON not exported. Use the report for details.';
+
+            downloadFile(
+              reportFilename,
+              report,
+              'text/plain;charset=utf-8'
+            );
+
+            return;
+          }
+
+          status.textContent = 'Schema validation passed — '
+            + result.warnings.length + ' conversion warning(s).';
+
+          downloadFile(
+            jsonFilename,
+            JSON.stringify(result.template, null, 2),
+            'application/json'
+          );
+
+          downloadFile(
+            reportFilename,
+            report,
+            'text/plain;charset=utf-8'
+          );
+
+        } else {
+          status.textContent = 'Draft generated — schema validation skipped; '
+            + result.warnings.length + ' conversion warning(s).';
+
+          downloadFile(
+            jsonFilename,
+            JSON.stringify(result.template, null, 2),
+            'application/json'
+          );
+        }
+      } catch (e) { console.error(e); status.textContent = 'Mercury export failed: ' + (e.message || String(e)); } finally { btn.disabled = false; checkbox.disabled = false; }
     });
-    mount.appendChild(btn);
+    mount.append(btn, label, status);
   }
-  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : globalThis);
