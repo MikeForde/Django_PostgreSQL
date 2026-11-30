@@ -1,19 +1,22 @@
-# Django DMICP Template Toolkit
+# TT-MICP — Transitional Tool for Medical Information Capture Processes
 
-A proof-of-concept Django application for exploring legacy DMICP / EMIS PCS clinical templates, mapping Read codes to SNOMED CT and investigating migration to modern clinical template formats.
+A proof-of-concept Django application for examining how legacy DMICP / EMIS PCS clinical information is captured and stored, and for trying out possible approaches to future medical information capture. It brings together database record examples, legacy templates and documents, clinical terminology, and interactive clinical interface prototypes.
 
 The application uses PostgreSQL for persistence and supports local development in a VS Code Dev Container and deployment to OpenShift.
 
-## Features
+## Explore the application
 
-- Import EMIS PCS `.tex` template files and preview their layout in a browser.
-- Inspect template controls, data-entry fields and associated clinical codes.
-- Explore Read-to-SNOMED CT mappings, including data-entry, diary and last-entry codes.
-- Export clinical code information for review and analysis.
-- Export a generic representation of template controls and convert these into Mercury-compatible structures.
-- Explore clinical calculation and interface prototypes, including audiometry.
+| Area | What you can do | Start at |
+| --- | --- | --- |
+| Clinical record examples | Browse events and consultations, inspect individual records and view a consultation alongside its related events. These views use existing EMIS patient tables. | `/events/`, `/consultations/` |
+| EMIS PCS templates | Choose a library `.tex` file or upload one, render its controls, inspect associated Read codes and explore experimental exports. | `/import-tex/` |
+| DOCX documents | Browse a document library by list, search or folder tree; preview a document and inspect extracted legacy form-field codes and prompts. | `/import-docx/` |
+| Read → SNOMED CT | Look up mappings alongside template codes; search and maintain separate international (INT) and UK mapping tables. | `/read-snomed/int/`, `/read-snomed/uk/` |
+| Dental chart | Try an interactive chart for observations and existing, planned or replacement restorations; review selections and copy their JSON. | `/dental/` |
+| Audiometry | Enter current and previous hearing thresholds, compare audiograms and explore automated analysis such as H grades, warning/referral levels and change over time. | `/audio/` |
+| Advanced grading concepts | Explore interactive Army, Naval and RAF medical grading and limitation interfaces, including PULHHEEMS and service-specific guidance. | `/army/grading/`, `/naval/grading/`, `/raf/grading/` |
 
-Note, for the Mercury export, individual controls are converted into reasonable equivalents, but logical grouping into Mercury steps and full behavioural equivalence are not yet established.
+These are exploratory interfaces and calculations, not clinical decision or record-entry services.
 
 ## Technology stack
 
@@ -68,21 +71,47 @@ To create a local administrator account:
 python manage.py createsuperuser
 ```
 
-The Django administration interface is normally available at `/admin/`.
+The Django administration interface is normally available at `/admin/`. The event and consultation examples require access to the existing `emispatient` tables (`mr_event`, `mr_consultation` and, for the combined view, `mr_consultation_content`); their Django models are unmanaged, so `migrate` does not create them. Other pages can be explored without those example records.
+
+## Clinical records and prototype interfaces
+
+### Events and consultations
+
+Use `/events/` and `/consultations/` to browse up to 100 records in each list, then open a record for its fields. From a consultation, the combined view displays related events in consultation order. This is a way to inspect the shape and presentation of existing clinical data, not an editor for those records.
+
+### DOCX document library
+
+At `/import-docx/`, select a document from `docx_library/` using the list, search or tree view. The fast preview shows a simplified rendering; **Full preview** renders the document in the browser. The adjacent panel extracts labelled legacy text form fields from the DOCX XML, including Read/diary code and free-text prompt information where available. Extraction is best-effort and does not cover every Word field type. The last selection and preview mode are remembered in the session.
+
+### Dental and audiometry prototypes
+
+At `/dental/`, interact with the dental chart and switch between observations and restoration categories. The selections panel offers **Clear all** and **Copy JSON** for inspecting the resulting data.
+
+At `/audio/`, enter thresholds for current and previous audiograms to see charts and exploratory automated assessments. The separate audiogram comparison view is also used from compatible rendered templates; it compares dates, values and changes in hearing measurements.
+
+### Army, Naval and RAF grading
+
+Visit `/army/grading/`, `/naval/grading/` or `/raf/grading/` to try the service-specific advanced grading concepts. They demonstrate interactive grading, PULHHEEMS profiles, limitations and contextual guidance. These browser prototypes do not persist submitted grading decisions.
 
 ## Working with clinical templates
 
 ### Importing EMIS templates
 
-Visit `/import-tex/` to upload an EMIS PCS `.tex` file and preview its layout. These are legacy clinical template files, not LaTeX documents.
+Visit `/import-tex/` to select an example from `tex_library/` or upload an EMIS PCS `.tex` file and preview its layout. These are legacy clinical template files, not LaTeX documents. Library files can be selected by list, search or target-path tree; the latest rendered template is restored from a session snapshot.
 
-The rendered template provides a starting point for inspecting the original controls and clinical code associations.
+The rendered template provides a starting point for inspecting controls, data-entry and diary Read codes, and template-specific interactions. The Read-code panel supports code exports for review.
 
 ### Clinical terminology
 
-The project supports investigation of legacy Read codes and their SNOMED CT equivalents. Review mappings before reuse, particularly where a code is ambiguous, unmapped or associated with a last-entry or diary operation rather than direct data entry.
+The template view can look up legacy Read codes against local SNOMED CT mapping tables (INT first, then UK) and presents mapping information alongside the codes. To populate the tables from the included TSVs after migrating the database, run:
 
-### Mercury export
+```bash
+python manage.py import_read_snomed_maps
+```
+
+The separate `/read-snomed/int/` and `/read-snomed/uk/` pages let you search and manage mapping rows. Set `READ_SNOMED_ADMIN_PASSWORD` in the application environment to enable this session-gated interface; without it, the mapping-management pages are unavailable. Review mappings before reuse, particularly where a code is ambiguous, unmapped or associated with a last-entry or diary operation rather than direct data entry.
+
+### Experimental template exports
 
 The conversion workflow separates extraction of the original template controls from generation of the target format:
 
@@ -96,10 +125,10 @@ Rendered DMICP template
 Generic control snapshot
         |
         v
-Other template exports (e.g., Formio, openText, openEHR, Mercury)
+Target-specific exports (Formio, OpenText, openEHR, Mercury)
 ```
 
-The generic snapshot provides an intermediate representation of the controls, allowing target-specific conversion to evolve independently of the original DMICP rendering.
+The generic snapshot provides an intermediate representation of the controls, allowing target-specific conversion to evolve independently of the original DMICP rendering. The template page includes experimental export controls for these formats; Mercury JSON can be checked against the bundled schema through `/api/mercury/validate/`. These are prototypes: individual Mercury controls have reasonable equivalents, but grouping into steps and full behavioural equivalence are not established.
 
 ## OpenShift deployment
 
